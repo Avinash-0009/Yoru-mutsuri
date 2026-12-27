@@ -20,10 +20,9 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
         <button type="button" class="menu-btn" id="mm-continue" ${summary ? '' : 'disabled'}>
           ${summary ? `Continue (${summary.charms}/5 Charms · ${summary.score} pts)` : 'Continue (No Save)'}
         </button>
+        <button type="button" class="menu-btn" id="mm-rules">Rules</button>
         <button type="button" class="menu-btn" id="mm-settings">Settings</button>
       </div>
-
-      <div class="menu-foot">Three.js · Optimized for Apple M1 &amp; 8 GB RAM</div>
     </div>
   `;
 
@@ -33,6 +32,7 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
     sound.unlock();
     sound.click();
     document.getElementById('settings-modal')?.remove();
+    document.getElementById('rules-modal')?.remove();
     overlay.classList.add('fade-out');
     window.setTimeout(() => {
       overlay.remove();
@@ -45,9 +45,16 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
     if (!summary) return;
     dismiss(onContinue);
   });
+  overlay.querySelector('#mm-rules').addEventListener('click', () => {
+    sound.unlock();
+    sound.click();
+    document.getElementById('settings-modal')?.remove();
+    showRulesModal();
+  });
   overlay.querySelector('#mm-settings').addEventListener('click', () => {
     sound.unlock();
     sound.click();
+    document.getElementById('rules-modal')?.remove();
     showSettingsModal({ onSensitivityChange, allowClearSave: true, onSaveCleared: () => {
       const btn = overlay.querySelector('#mm-continue');
       if (btn) {
@@ -167,6 +174,49 @@ export function showCreditsModal() {
   `;
   document.getElementById('game-shell').appendChild(wrap);
   wrap.querySelector('#cr-close').addEventListener('click', () => {
+    sound.click();
+    wrap.remove();
+  });
+}
+
+export function showRulesModal() {
+  document.getElementById('rules-modal')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'rules-modal';
+  wrap.className = 'modal3d-bg';
+  wrap.innerHTML = `
+    <div class="modal3d-card wide">
+      <h2>祭り · Festival Rules</h2>
+      <p class="m-sub">How to explore Yoru Matsuri and unlock the Grand Fireworks Finale</p>
+      <div class="credits-list">
+        <div>
+          <strong>🎯 Goal: Collect 5 Magical Charms</strong>
+          <span>Koi (Goldfish Stall) · Yumi (Shooting Gallery) · Nori (Food Stall) · Hoshi (Seaside Wish Tree) · Kagura (50-coin Shrine Offering). Gather all 5 to launch the fireworks over the sea!</span>
+        </div>
+        <div>
+          <strong>🎮 Play 3 Festival Mini-Games</strong>
+          <span>• Goldfish Catching (West Street) — scoop fish before your paper poi tears (40+ pts).<br>• Shooting Gallery (West Street) — aim &amp; hit sliding targets with 10 corks (60+ pts).<br>• Yatai Food Stall (East Street) — serve 4+ exact dishes with click or keys 1–6.</span>
+        </div>
+        <div>
+          <strong>🧑 Take Tasks &amp; Quests from NPCs</strong>
+          <span>Talk to villagers with glowing diamond markers (Hana, Aoi, Kenji, Ren, Yuki) using [E] to accept quests, track progress in [I] Bag, and claim bonus coins &amp; keepsakes.</span>
+        </div>
+        <div>
+          <strong>🛍️ Hidden Relics &amp; Kuro’s Shop</strong>
+          <span>Find 5 hidden collectibles around the village for extra coins and visit Kuro’s Shop (East Street) to buy 3D masks, hairpins, fans &amp; floating lanterns for your character.</span>
+        </div>
+        <div>
+          <strong>⌨️ Controls</strong>
+          <span>WASD / Arrows Move · Shift Run · Space Jump · 2-Finger Swipe (or Right-Drag) Orbit · Pinch Zoom · E Interact · I Bag &amp; Quests · Esc Pause.</span>
+        </div>
+      </div>
+      <div class="m-actions">
+        <button type="button" class="m-btn primary" id="rl-close">Got It</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('game-shell').appendChild(wrap);
+  wrap.querySelector('#rl-close').addEventListener('click', () => {
     sound.click();
     wrap.remove();
   });

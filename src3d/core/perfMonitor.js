@@ -12,7 +12,7 @@ export class PerfMonitor {
     this.el = document.createElement('div');
     this.el.id = 'perf-monitor';
     this.el.innerHTML = `
-      <div class="perf-title">M1 Perf Monitor <span class="perf-key">[P]</span></div>
+      <div class="perf-title">Perf Monitor <span class="perf-key">[P]</span></div>
       <div class="perf-row"><span>FPS</span><strong id="pm-fps">--</strong></div>
       <div class="perf-row"><span>Render</span><strong id="pm-res">--</strong></div>
       <div class="perf-row"><span>Draw Calls</span><strong id="pm-calls">--</strong></div>
