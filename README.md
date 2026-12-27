@@ -66,36 +66,6 @@ Once all `5/5` charms are collected, visit the **Seaside Wish Tree** (final cere
 
 ---
 
-## Getting Started
-
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Start local dev server
-npm run dev
-
-# 3. Build production bundle
-npm run build
-
-# 4. Preview production build
-npm run preview
-```
-
-Open **`http://127.0.0.1:5173/`** in your browser.
-
----
-
-## Apple M1 (8 GB) Performance Optimizations
-- Internal WebGL rendering capped to **`1280×720`** with capped pixel ratio (`≤ 1.5`).
-- `InstancedMesh` used for overhead paper lanterns, glow halos, support posts, stone lanterns, sakura/pine trees, and drifting cherry blossom petals.
-- Grounded contact-shadow textures instead of expensive real-time shadow maps (`shadowMap.enabled = false`).
-- Single `WebGLRenderer` shared across the village and all 3D mini-games; zero post-processing passes.
-- Only **3 lightweight lights** in the main village (`HemisphereLight`, moon `DirectionalLight`, plaza `PointLight`).
-- Live **`M1 Perf Monitor [P]`** displaying real-time FPS, Render Resolution, Draw Calls, Triangles, and Geometries/Textures.
-
----
-
 ## Project Structure
 
 ```
