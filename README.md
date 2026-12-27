@@ -1,6 +1,6 @@
 # YORU MATSURI 3D — The Japanese Festival of Lights (`夜祭り`)
 
-A stylized low-poly **3D Japanese summer festival adventure game** built with **Three.js**, **JavaScript**, **HTML5/CSS3**, and **Vite**, specifically optimized to run smoothly at **60 FPS** on an **Apple M1 MacBook Air (8 GB unified memory)**.
+A stylized low-poly **3D Japanese summer festival adventure game** built with **Three.js**, **JavaScript**, **HTML5/CSS3**, and **Vite**, specifically optimized to run smoothly at **60 FPS**.
 
 > Explore an interconnected seaside festival village beneath a bluish-green starry sky, play three 3D festival mini-games, talk to villagers, hang a custom wish on the seaside Tanabata bamboo tree, collect all **5 Magical Festival Charms**, and unlock the **Grand Fireworks Finale** over the ocean!
 
