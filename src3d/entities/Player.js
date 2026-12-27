@@ -10,16 +10,81 @@ export class Player3D {
 
     this.facingYaw = Math.PI; // Face north (-Z) toward the torii gate & shrine
     this.walkPhase = 0;
+    this.idlePhase = 0;
     this.keys = new Set();
+
+    // Smooth velocity / jump / squash-stretch physics
+    this.vx = 0;
+    this.vz = 0;
+    this.vy = 0;
+    this.airY = 0;
+    this.grounded = true;
+    this.jumpBuffer = 0;
+    this.squash = 1.0; // >1 stretched tall, <1 squashed wide
+    this.prevFacingYaw = this.facingYaw;
+    this.leanPitch = 0;
+    this.bankRoll = 0;
+    this.stepTimer = 0;
+    this.dustPool = [];
+    this.scene = scene;
 
     this.buildCharacterMesh();
     this.buildCosmeticAttachments();
+    this.buildDustPool(scene);
     scene.add(this.group);
 
-    this._onKeyDown = (e) => this.keys.add(e.code);
+    this._onKeyDown = (e) => {
+      if (e.code === 'Space') {
+        this.jumpBuffer = 0.14;
+      }
+      this.keys.add(e.code);
+    };
     this._onKeyUp = (e) => this.keys.delete(e.code);
+    this._onBlur = () => this.clearInput();
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+  }
+
+  clearInput() {
+    this.keys.clear();
+    this.jumpBuffer = 0;
+  }
+
+  buildDustPool(scene) {
+    const geo = new THREE.CircleGeometry(0.24, 8);
+    for (let i = 0; i < 10; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xeef5ff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      scene.add(mesh);
+      this.dustPool.push({ mesh, mat, life: 0, maxLife: 0.42, vx: 0, vz: 0 });
+    }
+  }
+
+  spawnDust(count = 1, spread = 0.25) {
+    let spawned = 0;
+    for (let i = 0; i < this.dustPool.length && spawned < count; i++) {
+      const d = this.dustPool[i];
+      if (d.life > 0) continue;
+      d.life = d.maxLife;
+      d.mesh.visible = true;
+      d.mesh.position.set(
+        this.group.position.x + (Math.random() - 0.5) * spread,
+        0.05,
+        this.group.position.z + (Math.random() - 0.5) * spread
+      );
+      d.mesh.scale.setScalar(0.55);
+      d.vx = (Math.random() - 0.5) * 0.9;
+      d.vz = (Math.random() - 0.5) * 0.9;
+      spawned += 1;
+    }
   }
 
   buildCharacterMesh() {
@@ -123,6 +188,8 @@ export class Player3D {
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.025;
+    this.shadow = shadow;
+    this.shadowMat = shadowMat;
     this.group.add(shadow);
 
     this.group.rotation.y = this.facingYaw;
@@ -249,64 +316,164 @@ export class Player3D {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inputRight += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inputRight -= 1;
 
-    const moving = inputForward !== 0 || inputRight !== 0;
+    const movingInput = inputForward !== 0 || inputRight !== 0;
+    const sprinting = movingInput && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    const maxSpeed = sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
 
-    if (moving) {
-      // Camera-relative horizontal basis vectors
+    // Camera-relative target velocity
+    let targetVx = 0;
+    let targetVz = 0;
+    if (movingInput) {
       const fwdX = -Math.sin(cameraYaw);
       const fwdZ = -Math.cos(cameraYaw);
       const rightX = Math.cos(cameraYaw);
       const rightZ = -Math.sin(cameraYaw);
+      let mx = fwdX * inputForward + rightX * inputRight;
+      let mz = fwdZ * inputForward + rightZ * inputRight;
+      const len = Math.hypot(mx, mz) || 1;
+      targetVx = (mx / len) * maxSpeed;
+      targetVz = (mz / len) * maxSpeed;
+    }
 
-      let moveX = fwdX * inputForward + rightX * inputRight;
-      let moveZ = fwdZ * inputForward + rightZ * inputRight;
-      const len = Math.hypot(moveX, moveZ);
-      moveX /= len;
-      moveZ /= len;
+    // Smooth exponential acceleration & deceleration (momentum instead of robotic snap)
+    const rate = movingInput ? (this.grounded ? 14.5 : 5.5) : (this.grounded ? 12.0 : 2.5);
+    const blend = 1 - Math.exp(-rate * dt);
+    this.vx += (targetVx - this.vx) * blend;
+    this.vz += (targetVz - this.vz) * blend;
 
-      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      const speed = sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
-
-      this.group.position.x += moveX * speed * dt;
-      this.group.position.z += moveZ * speed * dt;
-
-      // Resolve wall & obstacle collisions cleanly
+    const speed = Math.hypot(this.vx, this.vz);
+    if (speed > 0.02) {
+      this.group.position.x += this.vx * dt;
+      this.group.position.z += this.vz * dt;
       this.collisionWorld.resolve(this.group.position, PLAYER_CONFIG.radius);
+    } else if (!movingInput) {
+      this.vx = 0;
+      this.vz = 0;
+    }
 
-      // Smoothly rotate character to face travel direction (+Z is character front)
-      const targetYaw = Math.atan2(moveX, moveZ);
+    // Smooth rotation toward travel direction + gentle turn banking
+    let turnRate = 0;
+    if (speed > 0.35) {
+      const targetYaw = Math.atan2(this.vx, this.vz);
       let diff = targetYaw - this.facingYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.facingYaw += diff * Math.min(1, PLAYER_CONFIG.turnSpeed * dt);
+      const stepYaw = diff * (1 - Math.exp(-PLAYER_CONFIG.turnSpeed * 1.15 * dt));
+      this.facingYaw += stepYaw;
+      turnRate = THREE.MathUtils.clamp(stepYaw / Math.max(dt, 0.001), -6, 6);
       this.group.rotation.y = this.facingYaw;
+    }
 
-      // Crisp stylized walk cycle
-      this.walkPhase += dt * (sprinting ? 13 : 9.5);
-      const swing = Math.sin(this.walkPhase) * 0.42;
+    // Jump with short buffer + gravity + squash/stretch
+    if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (this.jumpBuffer > 0 && this.grounded) {
+      this.vy = 8.4;
+      this.grounded = false;
+      this.jumpBuffer = 0;
+      this.squash = 1.18; // Stretch slightly on takeoff
+      this.spawnDust(3, 0.45);
+    }
+
+    if (!this.grounded) {
+      this.vy -= 24.0 * dt;
+      this.airY += this.vy * dt;
+      if (this.airY <= 0) {
+        this.airY = 0;
+        this.vy = 0;
+        this.grounded = true;
+        this.squash = 0.8; // Crisp landing squash!
+        this.spawnDust(4, 0.55);
+      }
+    }
+
+    // Spring squash/stretch back toward 1.0
+    this.squash += (1.0 - this.squash) * (1 - Math.exp(-16 * dt));
+    const invSqrt = 1 / Math.sqrt(Math.max(0.5, this.squash));
+    this.bodyGroup.scale.set(invSqrt, this.squash, invSqrt);
+
+    // Pin contact shadow to ground and scale/fade with jump height
+    this.shadow.position.y = 0.025;
+    const hFactor = THREE.MathUtils.clamp(1 - this.airY * 0.22, 0.42, 1.0);
+    this.shadow.scale.setScalar(hFactor);
+    this.shadowMat.opacity = hFactor * 0.95;
+
+    // Expressive locomotion animation scaled smoothly by real velocity
+    const speedRatio = THREE.MathUtils.clamp(speed / PLAYER_CONFIG.sprintSpeed, 0, 1);
+    if (!this.grounded) {
+      // Dynamic mid-air pose
+      this.armL.rotation.x += (-0.55 - this.armL.rotation.x) * (1 - Math.exp(-10 * dt));
+      this.armR.rotation.x += (-0.55 - this.armR.rotation.x) * (1 - Math.exp(-10 * dt));
+      this.legL.rotation.x += (0.35 - this.legL.rotation.x) * (1 - Math.exp(-10 * dt));
+      this.legR.rotation.x += (-0.25 - this.legR.rotation.x) * (1 - Math.exp(-10 * dt));
+      this.bodyGroup.position.y = this.airY;
+      this.leanPitch += (0.14 - this.leanPitch) * (1 - Math.exp(-8 * dt));
+    } else if (speed > 0.25) {
+      this.walkPhase += dt * (4.5 + speedRatio * 10.5);
+      const swing = Math.sin(this.walkPhase) * (0.2 + speedRatio * 0.36);
       this.armL.rotation.x = swing;
       this.armR.rotation.x = -swing;
-      this.legL.rotation.x = -swing * 0.8;
-      this.legR.rotation.x = swing * 0.8;
-      this.bodyGroup.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.06;
+      this.legL.rotation.x = -swing * 0.85;
+      this.legR.rotation.x = swing * 0.85;
+      this.bodyGroup.position.y = Math.abs(Math.sin(this.walkPhase)) * (0.04 + speedRatio * 0.06);
+
+      // Forward lean while walking/sprinting
+      const targetLean = speedRatio * 0.16;
+      this.leanPitch += (targetLean - this.leanPitch) * (1 - Math.exp(-10 * dt));
+
+      // Subtle dust puffs while sprinting
+      if (sprinting && speed > PLAYER_CONFIG.walkSpeed + 0.5) {
+        this.stepTimer -= dt;
+        if (this.stepTimer <= 0) {
+          this.stepTimer = 0.14;
+          this.spawnDust(1, 0.22);
+        }
+      }
     } else {
-      // Relaxed idle pose
-      this.armL.rotation.x *= 0.82;
-      this.armR.rotation.x *= 0.82;
-      this.legL.rotation.x *= 0.82;
-      this.legR.rotation.x *= 0.82;
-      this.bodyGroup.position.y *= 0.82;
+      // Relaxed breathing idle animation
+      this.idlePhase += dt * 2.2;
+      const dampIdle = 1 - Math.exp(-10 * dt);
+      this.armL.rotation.x += (Math.sin(this.idlePhase) * 0.04 - this.armL.rotation.x) * dampIdle;
+      this.armR.rotation.x += (-Math.sin(this.idlePhase) * 0.04 - this.armR.rotation.x) * dampIdle;
+      this.legL.rotation.x += (0 - this.legL.rotation.x) * dampIdle;
+      this.legR.rotation.x += (0 - this.legR.rotation.x) * dampIdle;
+      this.bodyGroup.position.y = Math.sin(this.idlePhase) * 0.018;
+      this.leanPitch += (0 - this.leanPitch) * dampIdle;
+    }
+
+    // Subtle banking roll into turns
+    const targetBank = -turnRate * 0.028 * speedRatio;
+    this.bankRoll += (targetBank - this.bankRoll) * (1 - Math.exp(-12 * dt));
+    this.bodyGroup.rotation.x = this.leanPitch;
+    this.bodyGroup.rotation.z = this.bankRoll;
+
+    // Update footstep/landing dust puffs
+    for (let i = 0; i < this.dustPool.length; i++) {
+      const d = this.dustPool[i];
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      if (d.life <= 0) {
+        d.mesh.visible = false;
+        continue;
+      }
+      const p = d.life / d.maxLife;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.z += d.vz * dt;
+      d.mesh.scale.setScalar(0.55 + (1 - p) * 1.15);
+      d.mat.opacity = p * 0.36;
     }
 
     if (this.miniLantern?.visible) {
       this._lanPhase = (this._lanPhase || 0) + dt * 2.6;
-      this.miniLantern.position.y = 1.92 + Math.sin(this._lanPhase) * 0.12;
+      this.miniLantern.position.y = this.airY + 1.92 + Math.sin(this._lanPhase) * 0.12;
       this.miniLantern.rotation.y += dt * 0.9;
     }
+
+    this.isSprintingNow = sprinting && speed > PLAYER_CONFIG.walkSpeed + 0.5;
   }
 
   dispose() {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
   }
 }

@@ -108,6 +108,7 @@ function init() {
   }
 
   function setUiMode(mode) {
+    if (mode !== 'explore') player.clearInput();
     const showExplore = mode === 'explore';
     const showHudRoot = mode === 'explore' || mode === 'modal' || mode === 'paused' || mode === 'fireworks';
     hud.setRootVisible(showHudRoot);
@@ -493,6 +494,14 @@ function init() {
   if (resetBtn) {
     resetBtn.addEventListener('click', () => followCam.reset());
   }
+  const padModeBtn = document.getElementById('cam-pad-mode');
+  if (padModeBtn) {
+    padModeBtn.addEventListener('click', () => {
+      const next = !followCam.trackpadOrbit;
+      followCam.setTrackpadOrbit(next);
+      padModeBtn.textContent = next ? '2-Finger: Orbit' : '2-Finger: Zoom';
+    });
+  }
 
   window.yoruMatsuri3D = {
     player,
@@ -551,6 +560,13 @@ function init() {
 
     if (state.mode === 'explore') {
       player.update(dt, followCam.yaw);
+
+      // Subtle dynamic FOV boost when sprinting with Shift
+      const targetFov = player.isSprintingNow ? RENDER_CONFIG.fov + 4.0 : RENDER_CONFIG.fov;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-8 * dt));
+        camera.updateProjectionMatrix();
+      }
 
       // Periodic autosave of player position every 5s
       saveTimer += dt;

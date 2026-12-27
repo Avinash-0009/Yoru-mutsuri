@@ -38,6 +38,7 @@ export class FollowCamera {
     this.effectiveDistance = this.defaultDistance;
 
     this.sensitivityMultiplier = 1.0;
+    this.trackpadOrbit = true; // Default ON: two-finger laptop touchpad swipe orbits 360°, pinch zooms!
 
     // Mouse orbit state
     this.isOrbiting = false;
@@ -180,6 +181,33 @@ export class FollowCamera {
 
     this._onWheel = (e) => {
       e.preventDefault();
+
+      // Trackpad two-finger pinch-to-zoom (browsers emit wheel events with ctrlKey = true)
+      if (e.ctrlKey) {
+        const pinchDelta = THREE.MathUtils.clamp(e.deltaY, -120, 120);
+        this.targetDistance = THREE.MathUtils.clamp(
+          this.targetDistance + pinchDelta * 0.045,
+          CAMERA_CONFIG.minDistance,
+          CAMERA_CONFIG.maxDistance
+        );
+        return;
+      }
+
+      if (this.trackpadOrbit) {
+        // Two-finger touchpad swipe -> effortless 360° orbit & vertical tilt (no click-hold needed!)
+        const dx = THREE.MathUtils.clamp(e.deltaX, -120, 120);
+        const dy = THREE.MathUtils.clamp(e.deltaY, -120, 120);
+        const sens = CAMERA_CONFIG.mouseSensitivity * 0.9 * this.sensitivityMultiplier;
+        this.targetYaw += dx * sens;
+        this.targetPitch = THREE.MathUtils.clamp(
+          this.targetPitch - dy * sens,
+          CAMERA_CONFIG.minPitch,
+          CAMERA_CONFIG.maxPitch
+        );
+        return;
+      }
+
+      // Classic mouse-wheel zoom mode
       const delta = THREE.MathUtils.clamp(e.deltaY, -180, 180);
       this.targetDistance = THREE.MathUtils.clamp(
         this.targetDistance + delta * CAMERA_CONFIG.zoomStep,
@@ -245,6 +273,10 @@ export class FollowCamera {
 
   setSensitivity(multiplier) {
     this.sensitivityMultiplier = THREE.MathUtils.clamp(multiplier, 0.3, 2.5);
+  }
+
+  setTrackpadOrbit(enabled) {
+    this.trackpadOrbit = Boolean(enabled);
   }
 
   reset(targetYaw = this.defaultYaw) {

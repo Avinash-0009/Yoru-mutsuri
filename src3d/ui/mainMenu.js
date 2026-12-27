@@ -21,7 +21,6 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
           ${summary ? `Continue (${summary.charms}/5 Charms · ${summary.score} pts)` : 'Continue (No Save)'}
         </button>
         <button type="button" class="menu-btn" id="mm-settings">Settings</button>
-        <button type="button" class="menu-btn" id="mm-credits">Credits</button>
       </div>
 
       <div class="menu-foot">Three.js · Optimized for Apple M1 &amp; 8 GB RAM</div>
@@ -34,7 +33,6 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
     sound.unlock();
     sound.click();
     document.getElementById('settings-modal')?.remove();
-    document.getElementById('credits-modal')?.remove();
     overlay.classList.add('fade-out');
     window.setTimeout(() => {
       overlay.remove();
@@ -50,7 +48,6 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
   overlay.querySelector('#mm-settings').addEventListener('click', () => {
     sound.unlock();
     sound.click();
-    document.getElementById('credits-modal')?.remove();
     showSettingsModal({ onSensitivityChange, allowClearSave: true, onSaveCleared: () => {
       const btn = overlay.querySelector('#mm-continue');
       if (btn) {
@@ -58,12 +55,6 @@ export function showMainMenu({ onPlay, onContinue, onSensitivityChange } = {}) {
         btn.textContent = 'Continue (No Save)';
       }
     } });
-  });
-  overlay.querySelector('#mm-credits').addEventListener('click', () => {
-    sound.unlock();
-    sound.click();
-    document.getElementById('settings-modal')?.remove();
-    showCreditsModal();
   });
 
   return overlay;
